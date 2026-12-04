@@ -1,0 +1,89 @@
+-- ============================================================================
+-- テーマB：オンラインランキング / 戦績管理 DB（模範解答SQL）
+-- データベース名：game_ranking_db
+-- ============================================================================
+
+-- 1. データベースの作成と選択
+CREATE DATABASE IF NOT EXISTS game_ranking_db
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+USE game_ranking_db;
+
+-- 2. テーブル1：users（プレイヤー情報を管理する親テーブル）
+CREATE TABLE users (
+  id         INT          NOT NULL AUTO_INCREMENT COMMENT 'ユーザー番号',
+  login_id   VARCHAR(50)  NOT NULL UNIQUE         COMMENT 'ログインID（重複禁止）',
+  name       VARCHAR(50)  NOT NULL                COMMENT '表示名（プレイヤー名）',
+  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '登録日時',
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='プレイヤー情報';
+
+-- 3. テーブル2：stages（ステージ情報を管理する親テーブル）
+CREATE TABLE stages (
+  id                INT          NOT NULL AUTO_INCREMENT COMMENT 'ステージ番号',
+  name              VARCHAR(100) NOT NULL                COMMENT 'ステージ名',
+  recommended_level INT          NOT NULL DEFAULT 1      COMMENT '推奨レベル（または難易度）',
+  description       VARCHAR(255) NULL                    COMMENT 'ステージ説明文（空欄可）',
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='ステージ情報';
+
+-- 4. テーブル3：scores（誰が・どのステージで・何点取ったか：戦績・ランキング子テーブル）
+-- ※ 同じプレイヤーが同じステージに何度も挑戦して履歴を残せるよう、
+--    (user_id, stage_id) には UNIQUE 制約を付けない（1対多 × 2本の関係）
+CREATE TABLE scores (
+  id         INT      NOT NULL AUTO_INCREMENT COMMENT 'スコア記録番号（連番）',
+  user_id    INT      NOT NULL                COMMENT 'プレイヤーID（users.id への外部キー）',
+  stage_id   INT      NOT NULL                COMMENT 'ステージID（stages.id への外部キー）',
+  score      INT      NOT NULL DEFAULT 0      COMMENT '獲得スコア',
+  played_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'プレイ日時',
+  PRIMARY KEY (id),
+  CONSTRAINT fk_scores_user
+    FOREIGN KEY (user_id)  REFERENCES users(id)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_scores_stage
+    FOREIGN KEY (stage_id) REFERENCES stages(id)
+    ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='戦績・スコア履歴';
+
+-- ============================================================================
+-- 5. テストデータの登録（INSERT文）
+-- ============================================================================
+
+-- プレイヤー（3件）
+INSERT INTO users (login_id, name) VALUES
+  ('player01', '勇者アルス'),
+  ('player02', '魔法使いルナ'),
+  ('player03', '戦士レオン');
+
+-- ステージ（3件）
+INSERT INTO stages (name, recommended_level, description) VALUES
+  ('はじまりの草原', 1,  '基本操作を学ぶ初心者向けステージ'),
+  ('灼熱の火山洞窟', 10, '溶岩トラップが待ち受ける中級ステージ'),
+  ('魔王の天空城',   25, '強敵がひしめく最高難度ステージ');
+
+-- 戦績・スコア履歴（同じプレイヤー・同じステージの複数回挑戦を含む）
+INSERT INTO scores (user_id, stage_id, score, played_at) VALUES
+  (1, 1, 1200, '2026-12-01 10:00:00'),
+  (1, 1, 1850, '2026-12-01 10:15:00'), -- 同じプレイヤーが同じステージでスコア更新
+  (2, 1, 2100, '2026-12-01 11:00:00'),
+  (3, 1, 1500, '2026-12-01 11:30:00'),
+  (1, 2, 3400, '2026-12-02 14:00:00'),
+  (2, 2, 2950, '2026-12-02 14:20:00'),
+  (3, 3, 5200, '2026-12-03 09:45:00');
+
+-- ============================================================================
+-- 6. 動作確認用クエリ（ステージ別ランキング集計の例）
+-- ============================================================================
+-- 例1：ステージ1のハイスコア順ランキング（プレイヤー名・ステージ名結合）
+-- SELECT
+--   s.id AS score_id,
+--   u.name AS player_name,
+--   st.name AS stage_name,
+--   s.score,
+--   s.played_at
+-- FROM scores s
+-- INNER JOIN users u   ON s.user_id  = u.id
+-- INNER JOIN stages st ON s.stage_id = st.id
+-- WHERE s.stage_id = 1
+-- ORDER BY s.score DESC, s.played_at ASC;
